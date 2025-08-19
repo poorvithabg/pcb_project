@@ -1,0 +1,38 @@
+# Byte-compiled / cache
+__pycache__/
+*.py[cod]
+*.pyo
+
+# Editors/OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Python envs
+.venv/
+venv/
+ENV/
+
+# Local data and outputs
+runs/**
+
+# Dataset (keep only metadata)
+dataset1/**
+!dataset1/data.yaml
+
+# We generally do not version images/videos
+*.jpg
+*.jpeg
+*.png
+*.bmp
+*.gif
+
+# Model weights/checkpoints
+yolo11n.pt
+*.pt
+*.onnx
+*.engine
+
+# Logs
+*.log

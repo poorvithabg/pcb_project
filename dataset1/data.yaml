@@ -1,0 +1,16 @@
+# data.yaml
+path: ./dataset1  # root folder of dataset
+
+train: train/images
+val: valid/images
+test: test/images
+
+nc: 9
+names: ['ICs', 'capacitors', 'diodes', 'fuses', 'inductors', 'resistors', 'transducers', 'transformers', 'transistors']
+
+roboflow:
+  workspace: research-pbbdl
+  project: pcb-component-detection-dre7a
+  version: 7
+  license: Public Domain
+  url: https://universe.roboflow.com/research-pbbdl/pcb-component-detection-dre7a/dataset/7
