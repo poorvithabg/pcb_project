@@ -27,19 +27,73 @@ model = YOLO(MODEL_PATH)
 # HELPER FUNCTIONS
 # =========================
 def load_ground_truth(label_dir, image_filename, img_w, img_h):
-    """Load YOLO txt and convert to [x1, y1, x2, y2, class_id]."""
+    """Load label .txt and convert to [x1, y1, x2, y2, class_id].
+
+    Supports multiple formats per line:
+    - 5 values:  class x y w h                (YOLO bbox, normalized)
+    - 6+ values: class x y w h ...            (YOLO bbox + extras, ignore extras)
+    - 9+ values: class x1 y1 x2 y2 ...        (polygon points, derive bbox)
+    Coordinates are treated as normalized if they are in [0,1]; otherwise as pixels.
+    """
     label_path = os.path.join(label_dir, os.path.splitext(image_filename)[0] + ".txt")
     if not os.path.exists(label_path):
         return []
+
+    def to_pixels_x(value):
+        return int(value * img_w) if 0.0 <= value <= 1.0 else int(value)
+
+    def to_pixels_y(value):
+        return int(value * img_h) if 0.0 <= value <= 1.0 else int(value)
+
+    def xywh_to_xyxy(x_c, y_c, w, h):
+        # Assume normalized if values are within [0,1]
+        x1 = to_pixels_x(x_c - w / 2.0)
+        y1 = to_pixels_y(y_c - h / 2.0)
+        x2 = to_pixels_x(x_c + w / 2.0)
+        y2 = to_pixels_y(y_c + h / 2.0)
+        return [x1, y1, x2, y2]
+
     boxes = []
     with open(label_path, "r") as f:
-        for line in f:
-            cls, x, y, w, h = map(float, line.strip().split())
-            x1 = int((x - w / 2.0) * img_w)
-            y1 = int((y - h / 2.0) * img_h)
-            x2 = int((x + w / 2.0) * img_w)
-            y2 = int((y + h / 2.0) * img_h)
-            boxes.append([x1, y1, x2, y2, int(cls)])
+        for raw_line in f:
+            line = raw_line.strip()
+            if not line:
+                continue
+            parts = line.split()
+            try:
+                cls_id = int(float(parts[0]))
+            except Exception:
+                continue
+
+            # Parse remaining numeric values
+            try:
+                nums = list(map(float, parts[1:]))
+            except Exception:
+                continue
+
+            x1 = y1 = x2 = y2 = None
+
+            if len(nums) >= 4:
+                # Heuristic: if we have exactly 4 numbers, or 5+ where first 4 look like xywh,
+                # treat first 4 as YOLO xywh and ignore extras (e.g., confidence)
+                # Otherwise, if we have an even number >= 8, treat as polygon points.
+                if len(nums) == 4:
+                    x_c, y_c, w, h = nums[:4]
+                    x1, y1, x2, y2 = xywh_to_xyxy(x_c, y_c, w, h)
+                elif len(nums) >= 8 and len(nums) % 2 == 0:
+                    # Polygon: nums = [x1, y1, x2, y2, ...]
+                    xs = [to_pixels_x(nums[i]) for i in range(0, len(nums), 2)]
+                    ys = [to_pixels_y(nums[i]) for i in range(1, len(nums), 2)]
+                    x1, x2 = min(xs), max(xs)
+                    y1, y2 = min(ys), max(ys)
+                else:
+                    # Fallback: treat first 4 as xywh
+                    x_c, y_c, w, h = nums[:4]
+                    x1, y1, x2, y2 = xywh_to_xyxy(x_c, y_c, w, h)
+
+            if None not in (x1, y1, x2, y2):
+                boxes.append([x1, y1, x2, y2, cls_id])
+
     return boxes
 
 def draw_gt_boxes(image, gt_boxes):
@@ -96,10 +150,10 @@ if uploaded_file is not None:
         col1, col2 = st.columns(2)
         with col1:
             st.image(cv2.cvtColor(gt_img, cv2.COLOR_BGR2RGB),
-                     caption="Ground Truth (green)", use_column_width=True)
+                     caption="Ground Truth (green)", use_container_width=True)
         with col2:
             st.image(cv2.cvtColor(pred_img, cv2.COLOR_BGR2RGB),
-                     caption="Predictions (red)", use_column_width=True)
+                     caption="Predictions (red)", use_container_width=True)
 
         # List of GT labels present in the image
         gt_label_names = [class_names[b[4]] for b in gt_boxes]
